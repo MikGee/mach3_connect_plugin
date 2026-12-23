@@ -16,6 +16,7 @@
 #include <sstream>
 #include <iomanip>
 #include <vector>
+#include <utility>
 #include <iostream>
 #include <cmath>
 
@@ -107,8 +108,11 @@ static void sample_motion() {
     have_ref = true;
 }
 
+// Mach3's "Machine Is Moving" LED (999), backed up by the X/Y/Z position watch
+// in case the LED does not light. Either one saying "moving" wins.
 static bool is_moving() {
     sample_motion();
+    if (GetLED && GetLED(999)) return true;
     return last_moved != 0 && GetTickCount64() - last_moved < MOTION_WINDOW_MS;
 }
 
@@ -427,6 +431,32 @@ auto handle_command(const std::string& cmd) -> std::string {
     if (parts[0] == "IS_STOPPED") {
         bool stopped = IsStoppedCB ? (IsStoppedCB() != 0) : !is_moving();
         return std::string("IS_STOPPED ") + (stopped ? "1\n" : "0\n");
+    }
+
+    // STATUS command - machine state in one reply, as name=value pairs
+    if (parts[0] == "STATUS") {
+        if (!GetDRO || !GetLED) {
+            return "ERR Status not available\n";
+        }
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(6) << "STATUS moving=" << (is_moving() ? 1 : 0);
+        const std::pair<const char*, short> leds[] = {
+            {"estop", 800}, {"running", 804}, {"spindle_on", 11},
+            {"homed_x", 807}, {"homed_y", 808}, {"homed_z", 809},
+            {"homed_a", 810}, {"homed_b", 811}, {"homed_c", 812} };
+        for (const auto& led : leds) {
+            oss << " " << led.first << "=" << (GetLED(led.second) ? 1 : 0);
+            // Feed Hold lights LED 80 at once; LED 805 follows later.
+            if (led.second == 804) oss << " paused=" << (GetLED(80) || GetLED(805) ? 1 : 0);
+        }
+        const std::pair<const char*, short> dros[] = {
+            {"x", 800}, {"y", 801}, {"z", 802},
+            {"machine_x", 83}, {"machine_y", 84}, {"machine_z", 85},
+            {"line", 816}, {"feedrate", 818}, {"feed_override", 821},
+            {"tool", 824}, {"spindle_rpm", 817} };
+        for (const auto& dro : dros) oss << " " << dro.first << "=" << GetDRO(dro.second);
+        oss << "\n";
+        return oss.str();
     }
 
     // CHECK_MOVEMENT command - movement flag plus current machine position

@@ -100,7 +100,10 @@ Get position of specific axis DRO.
 ---
 
 ### `set_origin(X=None, Y=None, Z=None) -> bool`
-Writes the values to DROs 178/179/180. Not yet checked on a machine: confirm it does what you expect before relying on it.
+Sets the work coordinates of the current position without moving. `0` presses the axis Zero button; other values are written to DROs 800-802. Not yet checked on a machine.
+
+### `zero_axis(axis) -> bool`, `zero_all() -> bool`
+Zero one work axis ('X'..'C', buttons 1008-1013) or all of them (button 1007).
 
 ---
 
@@ -163,16 +166,7 @@ Enhanced code_move that automatically detects if it's multi-line G-code.
 - **Returns**: Number of lines sent
 
 ### `load_gcode_to_window(gcode: str, filename: str = 'temp_gcode.tap') -> bool`
-Write G-code to a file and trigger Mach3's file open dialog to load it into the code window (does NOT execute immediately).
-- **gcode**: The G-code string to write (multi-line allowed)
-- **filename**: The file to write (default: temp_gcode.tap)
-- **Returns**: True if file written and dialog triggered, False otherwise
-
-**Usage:**
-```python
-controller.load_gcode_to_window("G0 X0 Y0\nG1 X10 Y10 F100")
-# After the Mach3 file dialog appears, select 'temp_gcode.tap' to load the code into the window.
-```
+Overwrite a G-code file and have Mach3 re-load it. Load that file in Mach3 by hand once first.
 
 ---
 
@@ -195,7 +189,7 @@ Stop jogging on specified axis.
 ## Machine Control
 
 ### `home_axis(axis) -> bool`
-Home specified axis.
+Home one axis (buttons 1022-1027). **This moves the machine.** Returns as soon as the button is pressed; True does not mean homing succeeded. Not yet checked on a machine.
 - **axis**: Axis to home ('X', 'Y', 'Z', 'A', 'B', 'C')
 - **Returns**: True if successful
 
@@ -207,35 +201,24 @@ Start probing operation.
 
 ## Spindle Control
 
-### `spindle_on() -> bool`
-Turn spindle on (clockwise).
-- **Returns**: True if successful
-
-### `spindle_off() -> bool`
-Turn spindle off.
-- **Returns**: True if successful
+### `spindle_on() -> bool` / `spindle_off() -> bool`
+Spindle clockwise (M3) or off (M5).
 
 ### `set_spindle_speed(rpm) -> bool`
-Set spindle speed in RPM.
-- **rpm**: Spindle speed in RPM
-- **Returns**: True if successful
+Set the speed with an S word.
 
 ### `get_spindle_speed() -> float`
-Get current spindle speed in RPM.
-- **Returns**: Current spindle speed
+Requested speed (DRO 817).
 
 ---
 
 ## Tool Management
 
 ### `set_tool(tool_number) -> bool`
-Set current tool number.
-- **tool_number**: Tool number to set
-- **Returns**: True if successful
+Set the current tool number (DRO 824). Does not run a tool change.
 
 ### `get_tool() -> int`
-Get current tool number.
-- **Returns**: Current tool number
+Current tool number (DRO 824).
 
 ---
 
@@ -351,6 +334,27 @@ Get menu range value.
 Show message in Mach3.
 - **message**: Message to display
 - **Returns**: True if successful
+
+---
+
+## Status and Extras
+
+### `get_status() -> dict`
+Machine state in one request: `moving`, `estop`, `running`, `paused`, `spindle_on`, `homed_x`..`homed_c`, `x`, `y`, `z`, `machine_x`, `machine_y`, `machine_z`, `line`, `feedrate`, `feed_override`, `tool`, `spindle_rpm`.
+
+During a Feed Hold `running` is 0 and `paused` is 1. `paused` comes on before the axes have stopped; check `moving` for that. `is_program_running()` returns False while held.
+
+### `is_estop()`, `is_program_running()`, `is_homed(axis)`
+True or False.
+
+### `get_current_line()`, `get_feedrate()`, `get_feed_override()`, `set_feed_override(percent)`
+Program line and feed values.
+
+### `set_dro(dro_number, value) -> bool`
+Write any DRO.
+
+### `toggle_flood()`, `toggle_mist()`, `reset()`, `rewind()`, `reload_file()`
+Press the matching Mach3 button. `reset()` toggles.
 
 ---
 

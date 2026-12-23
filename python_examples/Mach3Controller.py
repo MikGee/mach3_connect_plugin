@@ -92,7 +92,7 @@ class Mach3Controller:
         return self.reconnect()
 
     # Commands that only read state, so sending them twice is harmless.
-    _SAFE_TO_RETRY = ('GET_', 'ISMOVING', 'IS_STOPPED', 'CHECK_MOVEMENT')
+    _SAFE_TO_RETRY = ('GET_', 'ISMOVING', 'IS_STOPPED', 'CHECK_MOVEMENT', 'STATUS')
 
     def _send_command(self, command: str) -> Optional[str]:
         """
@@ -123,6 +123,76 @@ class Mach3Controller:
                 # Drop the socket so a late reply cannot be read as the next answer
                 self.close_connection()
         return None
+
+    # Status
+    def get_status(self) -> dict:
+        """
+        Read the machine state in one request.
+
+        Returns:
+            dict: moving, estop, running, paused, spindle_on, homed_x..homed_c
+                  (0 or 1) and x, y, z, machine_x, machine_y, machine_z, line,
+                  feedrate, feed_override, tool, spindle_rpm. Empty if the
+                  request failed.
+        """
+        response = self._send_command("STATUS\n")
+        if not response or not response.startswith("STATUS "):
+            return {}
+        return {name: float(value) for name, value in
+                (item.split("=", 1) for item in response.split()[1:])}
+
+    def set_dro(self, dro_number: int, value: float) -> bool:
+        """Write a Mach3 DRO by its OEM code."""
+        return self._send_command(f"SET_DRO {dro_number} {value}\n") == "OK"
+
+    def is_estop(self) -> bool:
+        """True if Mach3 is in E-stop (LED 800)."""
+        return self.get_led(800)
+
+    def is_program_running(self) -> bool:
+        """True while a program is running (LED 804)."""
+        return self.get_led(804)
+
+    def is_homed(self, axis: str) -> bool:
+        """True if the axis ('X'..'C') has been referenced (LEDs 807-812)."""
+        return self.get_led(807 + "XYZABC".index(axis.upper()))
+
+    def get_current_line(self) -> int:
+        """Current program line number (DRO 816)."""
+        return int(self.get_axis_position(816))
+
+    def get_feedrate(self) -> float:
+        """Feed rate (DRO 818)."""
+        return self.get_axis_position(818)
+
+    def get_feed_override(self) -> float:
+        """Feed rate override (DRO 821)."""
+        return self.get_axis_position(821)
+
+    def set_feed_override(self, percent: float) -> bool:
+        """Set the feed rate override (DRO 821)."""
+        return self.set_dro(821, percent)
+
+    # Coolant and program file
+    def toggle_flood(self) -> bool:
+        """Toggle flood coolant (button 113)."""
+        return self.do_button(113)
+
+    def toggle_mist(self) -> bool:
+        """Toggle mist coolant (button 114)."""
+        return self.do_button(114)
+
+    def reset(self) -> bool:
+        """Press Reset (button 1021). It toggles, like clicking it in Mach3."""
+        return self.do_button(1021)
+
+    def rewind(self) -> bool:
+        """Rewind the loaded program (button 1002)."""
+        return self.do_button(1002)
+
+    def reload_file(self) -> bool:
+        """Re-load the last loaded G-code file (button 170)."""
+        return self.do_button(170)
 
     # Position functions
     def get_machine_x_posn(self) -> float:
@@ -189,39 +259,38 @@ class Mach3Controller:
     
     def set_origin(self, X: Optional[float] = None, Y: Optional[float] = None, Z: Optional[float] = None) -> bool:
         """
-        Set the origin for the specified axes in the current work offset.
-        This is equivalent to zeroing the DROs in Mach3.
-        
-        Args:
-            X (Optional[float]): The new X-axis origin.
-            Y (Optional[float]): The new Y-axis origin.
-            Z (Optional[float]): The new Z-axis origin.
-            
+        Set the work coordinates of the current position. Nothing moves.
+
+        0 presses the axis Zero button; any other value is written to the work
+        DRO (800-802). Axes left as None are not changed.
+
         Returns:
-            bool: True if all commands were sent successfully, False otherwise.
+            bool: True if Mach3 accepted every command.
         """
         success = True
-        if X is not None:
-            response = self._send_command(f"SET_DRO 178 {X}\n")
-            if not response or response.strip() != "OK":
-                success = False
-                print(f"Failed to set X origin. Response: {response}")
-        if Y is not None:
-            response = self._send_command(f"SET_DRO 179 {Y}\n")
-            if not response or response.strip() != "OK":
-                success = False
-                print(f"Failed to set Y origin. Response: {response}")
-        if Z is not None:
-            response = self._send_command(f"SET_DRO 180 {Z}\n")
-            if not response or response.strip() != "OK":
-                success = False
-                print(f"Failed to set Z origin. Response: {response}")
-        
-        if success:
-            print(f"Origin set for specified axes.")
-            
+        for axis, value in (("X", X), ("Y", Y), ("Z", Z)):
+            if value is None:
+                continue
+            if value == 0:
+                done = self.zero_axis(axis)
+            else:
+                done = self.set_dro(800 + "XYZ".index(axis), value)
+            success = done and success
         return success
-    
+
+    def zero_axis(self, axis: str) -> bool:
+        """Zero the work DRO of one axis, 'X'..'C' (buttons 1008-1013)."""
+        return self.do_button(1008 + self._axis_index(axis))
+
+    def zero_all(self) -> bool:
+        """Zero the work DROs of all axes (button 1007)."""
+        return self.do_button(1007)
+
+    @staticmethod
+    def _axis_index(axis: str) -> int:
+        """Position of the axis letter in XYZABC. Raises ValueError if unknown."""
+        return ("X", "Y", "Z", "A", "B", "C").index(axis.upper())
+
     # Movement detection functions
     def is_machine_moving(self) -> bool:
         """Check if machine is moving."""
@@ -495,11 +564,14 @@ class Mach3Controller:
     
     # Machine Control
     def home_axis(self, axis: str) -> bool:
-        """Home specified axis."""
-        command = f"HOME {axis.upper()}\n"
-        response = self._send_command(command)
-        return response and response.strip() == "OK"
-    
+        """
+        Home one axis, 'X'..'C' (buttons 1022-1027). This moves the machine.
+
+        Returns as soon as the button is pressed, while homing is still under
+        way. True means the press was accepted, not that homing succeeded.
+        """
+        return self.do_button(1022 + self._axis_index(axis))
+
     def probe(self) -> bool:
         """Start probing operation."""
         response = self._send_command("PROBE\n")
@@ -507,45 +579,29 @@ class Mach3Controller:
     
     # Spindle Control
     def spindle_on(self) -> bool:
-        """Turn spindle on (clockwise)."""
-        response = self._send_command("SPINDLE_ON\n")
-        return response and response.strip() == "OK"
+        """Turn spindle on, clockwise (M3)."""
+        return self._send_command("CODE M3\n") == "OK"
     
     def spindle_off(self) -> bool:
-        """Turn spindle off."""
-        response = self._send_command("SPINDLE_OFF\n")
-        return response and response.strip() == "OK"
+        """Turn spindle off (M5)."""
+        return self._send_command("CODE M5\n") == "OK"
     
     def set_spindle_speed(self, rpm: float) -> bool:
-        """Set spindle speed in RPM."""
-        command = f"SET_SPINDLE_SPEED {rpm}\n"
-        response = self._send_command(command)
-        return response and response.strip() == "OK"
+        """Set spindle speed in RPM (S word)."""
+        return self._send_command(f"CODE S{rpm}\n") == "OK"
     
     def get_spindle_speed(self) -> float:
-        """Get current spindle speed in RPM."""
-        response = self._send_command("GET_SPINDLE_SPEED\n")
-        if response:
-            parts = response.split()
-            if len(parts) == 2 and parts[0] == "SPINDLE_SPEED":
-                return float(parts[1])
-        return 0.0
+        """Get the requested spindle speed in RPM (DRO 817)."""
+        return self.get_axis_position(817)
     
     # Tool Management
     def set_tool(self, tool_number: int) -> bool:
-        """Set current tool number."""
-        command = f"SET_TOOL {tool_number}\n"
-        response = self._send_command(command)
-        return response and response.strip() == "OK"
+        """Set the current tool number (DRO 824). Does not run a tool change."""
+        return self.set_dro(824, tool_number)
     
     def get_tool(self) -> int:
-        """Get current tool number."""
-        response = self._send_command("GET_TOOL\n")
-        if response:
-            parts = response.split()
-            if len(parts) == 2 and parts[0] == "TOOL":
-                return int(parts[1])
-        return 0
+        """Get current tool number (DRO 824)."""
+        return int(self.get_axis_position(824))
     
     # Program Control
     def cycle_start(self) -> bool:
@@ -674,30 +730,24 @@ class Mach3Controller:
 
     def load_gcode_to_window(self, gcode: str, filename: str = "temp_gcode.tap") -> bool:
         """
-        Write G-code to a file and trigger Mach3's file open dialog to load it into the code window.
-        This is the only way to programmatically load code into the Mach3 code window (not execute immediately).
-        
+        Overwrite a G-code file and have Mach3 re-load it.
+
+        Load the file in Mach3 by hand once first: this re-loads whatever file
+        was loaded last, so filename must be the path of that file.
+
         Args:
-            gcode: The G-code string to write (multi-line allowed)
-            filename: The file to write (default: temp_gcode.tap)
+            gcode: The G-code to write (multi-line allowed)
+            filename: Path of the file Mach3 has loaded
         Returns:
-            True if file written and dialog triggered, False otherwise
-        
-        Usage:
-            controller.load_gcode_to_window("G0 X0 Y0\nG1 X10 Y10 F100")
-            # Then manually select the file in the Mach3 dialog
+            True if the file was written and Mach3 accepted the re-load
         """
         try:
             with open(filename, 'w', encoding='utf-8') as f:
                 f.write(gcode.strip() + '\n')
-            print(f"G-code written to {filename}")
-        except Exception as e:
+        except OSError as e:
             print(f"Failed to write G-code file: {e}")
             return False
-        # Trigger Mach3's file open dialog (OEM button 152)
-        self.do_oem_button(152)
-        print("Mach3 file open dialog triggered. Please select the file manually.")
-        return True
+        return self.reload_file()
 
 # Convenience functions for backward compatibility
 def create_controller(host: str = 'localhost', port: int = 5000) -> Mach3Controller:
