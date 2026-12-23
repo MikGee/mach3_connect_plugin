@@ -74,6 +74,8 @@
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
     </ClCompile>
     <Link>
+      <!-- no PDB, so the DLL does not embed the local build path -->
+      <GenerateDebugInformation>false</GenerateDebugInformation>
       <ModuleDefinitionFile>mach3_python_bridge.def</ModuleDefinitionFile>
       <AdditionalDependencies>ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <SubSystem>Windows</SubSystem>
