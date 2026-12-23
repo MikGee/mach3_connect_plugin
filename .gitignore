@@ -1,0 +1,37 @@
+# Third-party material (Mach3 / ArtSoft SDK and documents): not ours to publish
+SDK/
+MachIncludes/
+info/
+
+# Build output
+Debug/
+Release/
+*.dll
+*.exe
+*.lib
+*.exp
+*.obj
+*.pdb
+*.ipdb
+*.iobj
+*.tlog/
+*.log
+
+# IDE and local state (can hold chat history and local paths)
+.vs/
+.vscode/
+.claude/
+*.user
+*.suo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Generated G-code and secrets
+*.tap
+*.nc
+.env
+*.key
+*.pem

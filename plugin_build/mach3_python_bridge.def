@@ -1,0 +1,22 @@
+LIBRARY mach3_python_bridge
+EXPORTS
+    SetDoButton
+    SetGetDRO
+    SetSetDRO
+    SetGetLED
+    SetSetLED
+    SetCode
+    SetGetMenuRange
+    InitControl
+    PostInitControl
+    StopPlug
+    Update
+    Config
+    Reset
+    Home
+    Probe
+    JogOn
+    JogOff
+    Purge
+    DoDwell
+    SetProName 
