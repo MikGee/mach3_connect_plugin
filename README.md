@@ -96,3 +96,7 @@ One command per request, as plain text.
 - `set_origin()` writes DROs 178-180. Not checked on a machine.
 - `load_gcode_to_window()` presses button 152, which the OEM list marks as reserved.
 - Mach3 is called from the plugin's background thread, which may not be safe.
+
+## License
+
+[MIT](LICENSE)
