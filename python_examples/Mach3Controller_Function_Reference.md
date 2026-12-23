@@ -438,77 +438,33 @@ with Mach3Controller() as controller:
 
 ## Usage Examples
 
-### Basic Movement
+Ready-to-run scripts: `example_status.py` (reads only), `example_move.py` (moves the machine) and `example_watch.py` (watches a program).
+
+### Read the state
 ```python
-controller = Mach3Controller()
-controller.direct_move(X=10, Y=10, Z=5, wait_for_completion=True)
-controller.close()
+with Mach3Controller() as mach3:
+    status = mach3.get_status()
+    print(status["x"], status["y"], status["z"], status["work_offset"])
 ```
 
-### G-code Execution
+### Relative G-code move
 ```python
-controller = Mach3Controller()
-controller.code_move("G1 F100 X10 Y10 Z5", wait_for_completion=True)
-controller.close()
+with Mach3Controller() as mach3:
+    mach3.single_code_move("G91 G1 Z5 F300", wait_for_completion=True)  # moves the machine
+    mach3.single_code_move("G90")
 ```
 
-### Spindle Control
+### Home, then set work zero
 ```python
-controller = Mach3Controller()
-controller.set_spindle_speed(1000)
-controller.spindle_on()
-time.sleep(5)
-controller.spindle_off()
-controller.close()
-```
-
-### Jogging
-```python
-controller = Mach3Controller()
-controller.jog_on('X', 1, 100.0)  # Jog X positive
-time.sleep(2)
-controller.jog_off('X')
-controller.close()
-```
-
-### Position Monitoring
-```python
-controller = Mach3Controller()
-while controller.is_machine_moving():
-    pos = controller.get_machine_posns()
-    print(f"Position: {pos}")
-    time.sleep(0.1)
-controller.close()
+with Mach3Controller() as mach3:
+    mach3.home_axis("Z")                      # moves the machine
+    mach3.wait_for_machine_stop(timeout=60)   # check the result before going on
+    mach3.zero_axis("X")                      # no movement
+    mach3.set_origin(Y=10)                    # current Y now reads 10
 ```
 
 ---
 
-## Complete Function Summary
+## What does not work
 
-The `Mach3Controller` class provides **50+ functions** covering all aspects of Mach3 control:
-
-### Function Categories:
-- **Initialization & Connection**: 6 functions
-- **Position Functions**: 9 functions  
-- **Movement Detection**: 5 functions
-- **Movement Functions**: 5 functions
-- **Jogging Functions**: 2 functions
-- **Machine Control**: 2 functions
-- **Spindle Control**: 4 functions
-- **Tool Management**: 2 functions
-- **Program Control**: 3 functions
-- **Parameter Management**: 2 functions
-- **User DRO/LED Management**: 4 functions
-- **I/O Control**: 2 functions
-- **LED Control**: 2 functions
-- **Button Control**: 2 functions
-- **Menu/Interface**: 2 functions
-- **Wait Functions**: 2 functions
-- **Utility Functions**: 1 function
-- **Context Manager**: 3 functions
-- **Factory Functions**: 1 function
-- **Internal Functions**: 2 functions
-
-### Total: **50+ Functions**
-
-This represents the **complete Mach3 API** available through the Python bridge plugin, providing full control over all Mach3 functionality including movement, spindle control, I/O, parameters, and more. 
+Jogging, probing, parameter, user DRO/LED and message functions return errors: Mach3 does not supply them to this plugin.

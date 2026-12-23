@@ -2,7 +2,7 @@
 
 A Mach3 plugin that opens a TCP server on `localhost:5000`, so Python (or anything else) can control Mach3.
 
-**Status:** the plugin loads in a real Mach3, and the position, movement, running and Feed Hold readings have been checked there. Other commands have only been tested against a simulated Mach3.
+**Status:** checked on a real Mach3: loading the plugin, the position, movement, running and Feed Hold readings, G-code moves, and zeroing. Other commands have only been tested against a simulated Mach3.
 
 **This moves a real machine.** Try new code with the spindle off and clear of the work. Anyone with access to this computer can send commands while the plugin is loaded.
 
@@ -18,6 +18,14 @@ No build needed. Download the zip from the [latest release](https://github.com/M
 |---|---|
 | `mach3_python_bridge.dll` | Mach3's `PlugIns` folder, normally `C:\Mach3\PlugIns` |
 | `Mach3Controller.py` | the folder that holds your own Python script |
+
+The [examples](python_examples) are ready to run from their own folder:
+
+| Script | What it does |
+|---|---|
+| `example_status.py` | Prints positions, state, work offset and switches. Moves nothing. |
+| `example_move.py` | **Moves the machine** 5 mm (0.2 in) per axis and back, after you type `yes`. |
+| `example_watch.py` | Watches a running program and Feed Holds it below a Z limit. |
 
 1. Close Mach3.
 2. Copy the DLL. If Windows marked the download as blocked, right-click it, choose **Properties** and tick **Unblock**.
@@ -50,6 +58,9 @@ with Mach3Controller() as mach3:
     # Any single line of G-code
     mach3.single_code_move("G1 X0 Y0 F200", wait_for_completion=True)
 
+    # Relative move: 5 up from here, then back to absolute mode
+    mach3.single_code_move("G91 G1 Z5 F300", wait_for_completion=True)
+    mach3.single_code_move("G90")
 ```
 
 To watch a running program and pause it if something is wrong:
@@ -73,7 +84,7 @@ During a Feed Hold `running` is off and `paused` is on. `paused` comes on before
 
 `home_axis("Z")` homes an axis (it moves the machine). `zero_axis("X")`, `zero_all()` and `set_origin(X=10)` set work coordinates without moving.
 
-There are also functions for the active work offset, units, tool change, limit switches, inputs, outputs 4-6, job times and program options such as single block. These have not been tried on a machine.
+There are also functions for the active work offset, units, tool change, limit switches, inputs, outputs 4-6, job times and program options such as single block. Apart from reading units and work offset, these have not been tried on a machine.
 
 `feed_hold()` pauses, `cycle_start()` starts or resumes (it moves the machine) and `stop()` stops.
 
@@ -118,7 +129,7 @@ One command per request, as plain text.
 - Spindle and tool in Python use G-code and DROs; the raw `SPINDLE_*`, `SET_TOOL` and `GET_TOOL` commands still return `ERR`.
 - Jog, home (the raw `HOME` command; `home_axis()` presses a button instead), probe, spindle, tool, parameter, user DRO/LED, input/output (raw `GET_INPUT` and `SET_OUTPUT`) and message commands exist in the code but return `ERR`: Mach3 does not supply those callbacks to this plugin.
 - `MULTI_CODE` sends lines without waiting, so some may be dropped.
-- Homing and zeroing press Mach3 buttons and have not been tried on a machine.
+- Homing presses a Mach3 button and has not been tried on a machine.
 - `load_gcode_to_window()` only re-loads the file Mach3 loaded last.
 - Mach3 is called from the plugin's background thread, which may not be safe.
 

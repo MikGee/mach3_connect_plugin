@@ -223,7 +223,11 @@ class Mach3Controller:
         return 0.0
     
     def get_machine_posns(self) -> Tuple[float, float, float]:
-        """Get machine position (X, Y, Z). Note: Not atomic; values may differ if machine is moving."""
+        """Machine position (X, Y, Z), read in one request so the values belong together."""
+        status = self.get_status()
+        if status:
+            return (status["machine_x"], status["machine_y"], status["machine_z"])
+        # Older DLL without STATUS
         return (self.get_machine_x_posn(), self.get_machine_y_posn(), self.get_machine_z_posn())
     
     def get_fixture_x_posn(self) -> float:
