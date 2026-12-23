@@ -132,8 +132,8 @@ class Mach3Controller:
         Returns:
             dict: moving, estop, running, paused, spindle_on, homed_x..homed_c
                   (0 or 1) and x, y, z, machine_x, machine_y, machine_z, line,
-                  feedrate, feed_override, tool, spindle_rpm. Empty if the
-                  request failed.
+                  feedrate, feed_override, tool, spindle_rpm, tool_change,
+                  inch, work_offset. Empty if the request failed.
         """
         response = self._send_command("STATUS\n")
         if not response or not response.startswith("STATUS "):
@@ -654,21 +654,97 @@ class Mach3Controller:
     
     # I/O Control
     def get_input(self, input_number: int) -> int:
-        """Get input state."""
-        command = f"GET_INPUT {input_number}\n"
-        response = self._send_command(command)
-        if response:
-            parts = response.split()
-            if len(parts) == 3 and parts[0] == "INPUT":
-                return int(parts[2])
-        return 0
-    
+        """State of input 1-4 (LEDs 821-824): 1 active, 0 not."""
+        if input_number not in (1, 2, 3, 4):
+            raise ValueError("input_number must be 1-4")
+        return int(self.get_led(820 + input_number))
+
     def set_output(self, output_number: int, value: int) -> bool:
-        """Set output state."""
-        command = f"SET_OUTPUT {output_number} {value}\n"
-        response = self._send_command(command)
-        return response and response.strip() == "OK"
-    
+        """Switch output 4, 5 or 6 on or off (buttons 233-238)."""
+        if output_number not in (4, 5, 6):
+            raise ValueError("output_number must be 4, 5 or 6")
+        return self.do_button(233 + 2 * (output_number - 4) + (0 if value else 1))
+
+    def get_output(self, output_number: int) -> bool:
+        """True if output 4, 5 or 6 is on (LEDs 77-79)."""
+        if output_number not in (4, 5, 6):
+            raise ValueError("output_number must be 4, 5 or 6")
+        return self.get_led(73 + output_number)
+
+    _LIMIT_LEDS = {
+        "X+ limit": 828, "X- limit": 829, "X home": 830,
+        "Y+ limit": 831, "Y- limit": 832, "Y home": 833,
+        "Z+ limit": 834, "Z- limit": 835, "Z home": 836,
+        "A+ limit": 837, "A- limit": 838, "A home": 839,
+        "B+ limit": 840, "B- limit": 841, "B home": 842,
+        "C+ limit": 843, "C- limit": 844, "C home": 845,
+    }
+
+    def get_active_limits(self) -> List[str]:
+        """
+        Names of the limit and home switches that are active (LEDs 828-845).
+
+        One request per switch. A failed read counts as not active, so do not
+        use this as a safety check.
+        """
+        return [name for name, led in self._LIMIT_LEDS.items() if self.get_led(led)]
+
+    # Job information
+    def get_work_offset(self) -> int:
+        """Number of the active work offset (DRO 46): 1 is G54."""
+        return int(self.get_axis_position(46))
+
+    def get_units(self) -> Optional[str]:
+        """'inch' (LED 801), 'mm' (LED 802), or None if neither could be read."""
+        if self.get_led(801):
+            return "inch"
+        return "mm" if self.get_led(802) else None
+
+    def is_waiting_for_tool_change(self) -> bool:
+        """True while Mach3 is waiting for a tool change (LED 806)."""
+        return self.get_led(806)
+
+    def get_elapsed_time(self) -> float:
+        """Elapsed job time as Mach3 shows it (DRO 814)."""
+        return self.get_axis_position(814)
+
+    def get_estimated_time(self) -> float:
+        """Estimated job time as Mach3 shows it (DRO 815)."""
+        return self.get_axis_position(815)
+
+    def get_distance_to_go(self) -> Tuple[float, float, float]:
+        """Distance left in the current move for X, Y, Z (DROs 196-198)."""
+        return tuple(self.get_axis_position(dro) for dro in (196, 197, 198))
+
+    # Program options. The toggles work like clicking them in Mach3.
+    def toggle_single_block(self) -> bool:
+        """Toggle single block (button 1004)."""
+        return self.do_button(1004)
+
+    def is_single_block(self) -> bool:
+        """True if single block is on (LED 82)."""
+        return self.get_led(82)
+
+    def toggle_optional_stop(self) -> bool:
+        """Toggle optional stop (button 177)."""
+        return self.do_button(177)
+
+    def is_optional_stop(self) -> bool:
+        """True if optional stop is on (LED 65)."""
+        return self.get_led(65)
+
+    def toggle_block_delete(self) -> bool:
+        """Toggle block delete (button 176)."""
+        return self.do_button(176)
+
+    def is_block_delete(self) -> bool:
+        """True if block delete is on (LED 66)."""
+        return self.get_led(66)
+
+    def goto_safe_z(self) -> bool:
+        """Move Z to the safe height (button 104). This moves the machine."""
+        return self.do_button(104)
+
     # Menu/Interface
     def get_menu_range(self, menu_number: int) -> int:
         """Get menu range value."""

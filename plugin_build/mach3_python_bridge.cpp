@@ -443,7 +443,8 @@ auto handle_command(const std::string& cmd) -> std::string {
         const std::pair<const char*, short> leds[] = {
             {"estop", 800}, {"running", 804}, {"spindle_on", 11},
             {"homed_x", 807}, {"homed_y", 808}, {"homed_z", 809},
-            {"homed_a", 810}, {"homed_b", 811}, {"homed_c", 812} };
+            {"homed_a", 810}, {"homed_b", 811}, {"homed_c", 812},
+            {"tool_change", 806}, {"inch", 801} };
         for (const auto& led : leds) {
             oss << " " << led.first << "=" << (GetLED(led.second) ? 1 : 0);
             // Feed Hold lights LED 80 at once; LED 805 follows later.
@@ -453,7 +454,7 @@ auto handle_command(const std::string& cmd) -> std::string {
             {"x", 800}, {"y", 801}, {"z", 802},
             {"machine_x", 83}, {"machine_y", 84}, {"machine_z", 85},
             {"line", 816}, {"feedrate", 818}, {"feed_override", 821},
-            {"tool", 824}, {"spindle_rpm", 817} };
+            {"tool", 824}, {"spindle_rpm", 817}, {"work_offset", 46} };
         for (const auto& dro : dros) oss << " " << dro.first << "=" << GetDRO(dro.second);
         oss << "\n";
         return oss.str();

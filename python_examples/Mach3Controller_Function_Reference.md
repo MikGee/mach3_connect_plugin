@@ -282,15 +282,13 @@ Set user LED state.
 ## I/O Control
 
 ### `get_input(input_number) -> int`
-Get input state.
-- **input_number**: Input number
-- **Returns**: Input state (0 or 1)
+State of input 1-4 (LEDs 821-824): 1 active, 0 not.
 
-### `set_output(output_number, value) -> bool`
-Set output state.
-- **output_number**: Output number
-- **value**: Output state (0 or 1)
-- **Returns**: True if successful
+### `set_output(output_number, value) -> bool`, `get_output(output_number) -> bool`
+Switch or read outputs 4, 5 and 6 (buttons 233-238, LEDs 77-79).
+
+### `get_active_limits() -> list`
+Names of the active limit and home switches (LEDs 828-845). A failed read counts as not active, so do not use it as a safety check.
 
 ---
 
@@ -340,7 +338,7 @@ Show message in Mach3.
 ## Status and Extras
 
 ### `get_status() -> dict`
-Machine state in one request: `moving`, `estop`, `running`, `paused`, `spindle_on`, `homed_x`..`homed_c`, `x`, `y`, `z`, `machine_x`, `machine_y`, `machine_z`, `line`, `feedrate`, `feed_override`, `tool`, `spindle_rpm`.
+Machine state in one request: `moving`, `estop`, `running`, `paused`, `spindle_on`, `homed_x`..`homed_c`, `x`, `y`, `z`, `machine_x`, `machine_y`, `machine_z`, `line`, `feedrate`, `feed_override`, `tool`, `spindle_rpm`, `tool_change`, `inch`, `work_offset`.
 
 During a Feed Hold `running` is 0 and `paused` is 1. `paused` comes on before the axes have stopped; check `moving` for that. `is_program_running()` returns False while held.
 
@@ -355,6 +353,23 @@ Write any DRO.
 
 ### `toggle_flood()`, `toggle_mist()`, `reset()`, `rewind()`, `reload_file()`
 Press the matching Mach3 button. `reset()` toggles.
+
+---
+
+### Job information
+- `get_work_offset() -> int`: active work offset, 1 is G54 (DRO 46)
+- `get_units() -> str`: `'inch'`, `'mm'` or None (LEDs 801, 802)
+- `is_waiting_for_tool_change() -> bool` (LED 806)
+- `get_elapsed_time()`, `get_estimated_time()` (DROs 814, 815)
+- `get_distance_to_go() -> (x, y, z)` (DROs 196-198)
+
+### Program options
+- `toggle_single_block()`, `is_single_block()` (button 1004, LED 82)
+- `toggle_optional_stop()`, `is_optional_stop()` (button 177, LED 65)
+- `toggle_block_delete()`, `is_block_delete()` (button 176, LED 66)
+- `goto_safe_z()`: **moves the machine** (button 104)
+
+These, and the I/O functions, have not been checked on a machine.
 
 ---
 

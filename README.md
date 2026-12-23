@@ -73,6 +73,8 @@ During a Feed Hold `running` is off and `paused` is on. `paused` comes on before
 
 `home_axis("Z")` homes an axis (it moves the machine). `zero_axis("X")`, `zero_all()` and `set_origin(X=10)` set work coordinates without moving.
 
+There are also functions for the active work offset, units, tool change, limit switches, inputs, outputs 4-6, job times and program options such as single block. These have not been tried on a machine.
+
 `feed_hold()` pauses, `cycle_start()` starts or resumes (it moves the machine) and `stop()` stops.
 
 Moves return `False` if Mach3 did not accept them. All functions are listed in the [function reference](python_examples/Mach3Controller_Function_Reference.md).
@@ -111,10 +113,10 @@ One command per request, as plain text.
 
 ## Known limits
 
-- The function reference still lists jog, probe, parameter, user DRO/LED, input/output and message functions; they do not work.
+- The function reference still lists jog, probe, parameter, user DRO/LED and message functions; they do not work.
 - Movement detection uses LED 999 plus watching X, Y and Z. LED 999 can stay off during motion, so do not rely on it alone.
 - Spindle and tool in Python use G-code and DROs; the raw `SPINDLE_*`, `SET_TOOL` and `GET_TOOL` commands still return `ERR`.
-- Jog, home (the raw `HOME` command; `home_axis()` presses a button instead), probe, spindle, tool, parameter, user DRO/LED, input/output and message commands exist in the code but return `ERR`: Mach3 does not supply those callbacks to this plugin.
+- Jog, home (the raw `HOME` command; `home_axis()` presses a button instead), probe, spindle, tool, parameter, user DRO/LED, input/output (raw `GET_INPUT` and `SET_OUTPUT`) and message commands exist in the code but return `ERR`: Mach3 does not supply those callbacks to this plugin.
 - `MULTI_CODE` sends lines without waiting, so some may be dropped.
 - Homing and zeroing press Mach3 buttons and have not been tried on a machine.
 - `load_gcode_to_window()` only re-loads the file Mach3 loaded last.
